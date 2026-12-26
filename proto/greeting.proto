@@ -1,0 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Andrii Co.
+// SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+
+// The greeting that hello-rattle prints: what it does, and to whom.
+syntax = "proto3";
+
+package hello;
+
+message Greeting {
+  string action = 1;
+  string who = 2;
+}

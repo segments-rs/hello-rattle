@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 Andrii Co.
+# SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+"""hello-rattle: a small proved program. `bazel run :hello_rattle` proves it and runs it."""
+
+module(name = "hello_rattle")
+
+bazel_dep(name = "rattle")
+
+# Where Rattle is in its Docker image. On GitHub, prove-rattle points Bazel at the runner's instead. For a Rattle
+# installed elsewhere, put this in user.bazelrc: common --override_module=rattle=FOLDER/src/rattle
+local_path_override(
+    module_name = "rattle",
+    path = "/opt/rattle/src/rattle",
+)
+
+# Packages from https://segments.rs, through its Bazel registry (.bazelrc names it).
+bazel_dep(name = "segments.args", version = "0.1.0", repo_name = "args")
+bazel_dep(name = "segments.json", version = "0.1.0", repo_name = "json")
+bazel_dep(name = "segments.protobuf", version = "0.1.0", repo_name = "protobuf")
+bazel_dep(name = "segments.protobuf_text", version = "0.1.0", repo_name = "protobuf_text")
+bazel_dep(name = "segments.protoc_gen", version = "0.1.0", repo_name = "protoc_gen")
+
+# protoc, which drives protoc-gen-rattle. The zip is Google's linux-x86_64 build of 29.3 (BSD-3-Clause).
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "protoc_linux_x86_64",
+    build_file_content = """
+package(default_visibility = ["//visibility:public"])
+exports_files(["bin/protoc"])
+""",
+    sha256 = "3e866620c5be27664f3d2fa2d656b5f3e09b5152b42f1bedbf427b333e90021a",
+    urls = ["https://github.com/protocolbuffers/protobuf/releases/download/v29.3/protoc-29.3-linux-x86_64.zip"],
+)

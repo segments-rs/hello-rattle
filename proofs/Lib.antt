@@ -1,0 +1,137 @@
+-- Copyright 2026 Anthropic PBC
+-- Copyright 2026 Andrii Co.
+-- SPDX-License-Identifier: Apache-2.0
+-- Changed from Rattle's tests/programs/inputs/echo.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Guarantee
+mod Meaning
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Auto use with_lists
+from Rattle.greeting.specs use Answers, AsksHelp, IsGreeting, texts
+from Rattle.hello_rattle.crate.needs use
+    list-loop-arguments-preserved-goal, list-returns-goal, main-returns-goal, print-loop-bytes-init-goal,
+    print-loop-bytes-preserved-goal, print-write-always-goal
+from Rattle.hello_rattle.specs use Behind, Exits, HasFailed, Printed, Wrote, after_path, at_first, wrote
+use Rattle.std.contracts as std_contracts
+from Rattle.std.specs.Lemmas.Claims use only_own
+from Rattle.std.specs.System.Env use Takes, arguments, bytes_of
+from Rattle.std.specs.System.Io use Exchange, count_of, decode
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleOwnership.References use RefValue
+from RattleStatements.Proofs.OwnCalls use own_steps
+from native.List use drop, length
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (with_lists)
+
+-- ---- Printing a text
+
+abbrev Errno : Type 0
+Errno = std_contracts.io-Errno-Value
+
+abbrev as_result : ℤ → Result ℕ Errno
+as_result = decode Ok λ code. Err (record { field-0 = code })
+
+was_count : (answer : ℤ) (count : ℕ) → as_result answer ≡ Ok count → answer ≡ pos count
+was_count (pos own) count is = let same : own ≡ count = cc only is in ap pos same
+was_count (negsuc _) _ is = absurd (cc only is)
+
+pub print-loop-bytes-init {𝓁} : print-loop-bytes-init-goal {𝓁}
+print-loop-bytes-init known =
+    subst (λ calls. Behind known.args.file known.args.text.now calls known.args.text.now) known.requires.io at_first
+
+pub print-write-always {𝓁} : print-write-always-goal {𝓁}
+print-write-always known = own_steps λ _ it. (_, wrote _ _ _ known.loop-bytes.invariant it)
+
+pub print-loop-bytes-preserved {𝓁} : print-loop-bytes-preserved-goal {𝓁}
+print-loop-bytes-preserved known =
+    let (it, is_result) = known.write.ensures.io in
+    let counts = was_count it.call.result _ (sym is_result ∙ known.in-Ok.is) in
+    let waiting = known.loop-bytes.bytes.now in
+    subst (Behind known.args.file known.args.text.now known.write.io)
+      (ap (λ answer. drop (count_of (record it.call { result = answer })) waiting) counts
+        ∙ sym known.split_at-bytes.ensures.rest)
+      (wrote _ _ waiting known.loop-bytes.invariant it)
+
+-- ---- The program
+
+-- What is left once the path has been taken.
+left_is : (all : List (List ℕ)) (path : Option (List ℕ)) (rest : List (List ℕ)) → Takes all path rest → rest ≡
+    after_path all
+left_is _ (Some _) _ took = sym (ap after_path took)
+left_is _ None _ (none_at_all, none_left) = none_left ∙ sym (ap after_path none_at_all)
+
+texts_pushed : (all : List (RefValue (List ℕ))) (one : RefValue (List ℕ))
+    → texts (all ++ [ one ]) ≡ texts all ++ [ one.now ]
+texts_pushed [] _ = refl
+texts_pushed (first ∷ all) one = ap (λ more. first.now ∷ more) (texts_pushed all one)
+
+pub list-loop-arguments-preserved {𝓁} : list-loop-arguments-preserved-goal {𝓁}
+list-loop-arguments-preserved known =
+    let took = subst (λ it. Takes known.loop-arguments.arguments (bytes_of it) known.borrow-next_bytes.new)
+        known.in-Some.is
+        known.next_bytes.ensures.value in
+    ap (λ all. texts all ++ known.borrow-next_bytes.new) known.push.ensures.value
+      ∙ ap (◌++ known.borrow-next_bytes.new) (texts_pushed known.loop-arguments.all known.in-Some.field-0)
+      ∙ append_assoc (texts known.loop-arguments.all) [ known.in-Some.field-0.now ] known.borrow-next_bytes.new
+      ∙ sym (ap (texts known.loop-arguments.all ++◌) took)
+      ∙ known.loop-arguments.invariant
+
+pub list-returns {𝓁} : list-returns-goal {𝓁}
+list-returns known =
+    let took = subst (λ it. Takes known.loop-arguments.arguments (bytes_of it) known.borrow-next_bytes.new)
+        known.in-None.is
+        known.next_bytes.ensures.value in
+    sym (append-nil (texts known.loop-arguments.all))
+      ∙ sym (ap (texts known.loop-arguments.all ++◌) took.0)
+      ∙ known.loop-arguments.invariant
+
+mod _ {given : List (List ℕ)} {slice text : List ℕ} {value status : ℕ} {calls after : List Exchange}
+    (is_text : slice ≡ text) (is_value : value ≡ status) (is_after : after ≡ calls) where
+  line_exits : IsGreeting given text → Printed 1 slice 0 status calls → Exits given value after
+  line_exits greets (inl (is_zero, all_of_it)) = inl (is_value ∙ is_zero, text, greets,
+    subst (λ it. Wrote 1 text it) (sym is_after) (subst (λ it. Wrote 1 it calls) is_text all_of_it))
+  line_exits _ (inr (is_one, failed)) =
+      inr (inr (inl (is_value ∙ is_one, subst HasFailed (sym is_after) failed)))
+
+  help_exits : AsksHelp given → Printed 2 slice 0 status calls → Exits given value after
+  help_exits asked (inl (is_zero, all_of_it)) =
+      inr (inl (is_value ∙ is_zero, asked, slice, subst (λ it. Wrote 2 slice it) (sym is_after) all_of_it))
+  help_exits _ (inr (is_one, failed)) = inr (inr (inl (is_value ∙ is_one, subst HasFailed (sym is_after) failed)))
+
+  problem_exits : Printed 2 slice 2 status calls → Exits given value after
+  problem_exits (inl (is_two, all_of_it)) =
+      inr (inr (inr (is_value ∙ is_two, slice, subst (λ it. Wrote 2 slice it) (sym is_after) all_of_it)))
+  problem_exits (inr (is_one, failed)) = inr (inr (inl (is_value ∙ is_one, subst HasFailed (sym is_after) failed)))
+
+pub main-returns {𝓁} : main-returns-goal {𝓁}
+main-returns known _ ends =
+    let given = after_path (arguments known.this-call.ends) in
+    let is_given : texts known.as_slice.result.now ≡ given =
+      ap texts known.as_slice.ensures.value ∙ known.list-given.ensures.value
+        ∙ left_is _ (bytes_of known.next_bytes-_path.result) _ known.next_bytes-_path.ensures.value
+        ∙ ap after_path known.args-arguments.ensures.value in
+    let answers = subst (λ g. Answers g known.reply.result) is_given known.reply.ensures.value in
+    rw (only_own ends) (elim known.match-reply.branch [
+      | inl way ↦
+          record { plain = tt; io =
+            line_exits {given = given} way.as_slice-in-Line.ensures.value way.value-is way.io-is
+                (subst (Answers given) way.in-Line.is answers)
+              way.print.ensures.io }
+      | inr (inl way) ↦
+          record { plain = tt; io =
+            help_exits {given = given} way.as_slice-in-Help.ensures.value way.value-is way.io-is
+                (subst (Answers given) way.in-Help.is answers)
+              way.print-in-Help.ensures.io }
+      | inr (inr way) ↦
+          record { plain = tt; io =
+            problem_exits {given = given} way.as_slice-in-Problem.ensures.value way.value-is way.io-is
+                way.print-in-Problem.ensures.io }
+    ])

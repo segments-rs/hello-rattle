@@ -1,0 +1,141 @@
+-- SPDX-FileCopyrightText: 2026 Andrii Co.
+-- SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+
+from RattleGenerated.Prelude use ThisTarget, inl, inr
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod OneLine
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Auto use with_lists
+from Rattle.greeting.crate.needs use
+    field_into-returns-then-is_empty-goal, line-returns-clause-one_line-goal, line-returns-clause-says-goal,
+    noted-returns-goal, said-returns-goal, spoken-returns-clause-json-goal,
+    spoken-returns-clause-one_line-goal, spoken-returns-clause-says-goal, xml_text-returns-clause-says-goal
+from Rattle.greeting.crate.proofs.OneLine use is_one_line
+from Rattle.greeting.specs use
+    Answers, IsJsonLine, IsOneLine, Says, hello, hello_world, line, note_json, note_plain, note_proto, note_xml, plain,
+    proto_field, proto_text, spoken, world, xml_text
+from Rattle.greeting.types use Help, Line, Problem, Reply
+from Rattle.json.specs use Did, State, begin, end, key, new, put, quoted, state
+from std.Bool use false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (with_lists, append_assoc)
+
+-- If the writer has no fault after a call, it had none before, and the call did its step.
+pub went_well : {Fault : Type 0} (step : Option State) (misplaced : Fault) (before after : State × Option Fault)
+    → Did step misplaced before after → after.1 ≡ none → (before.1 ≡ none) × (step ≡ some after.0)
+went_well _ _ (_, none) _ it well = (refl, it.1 refl well)
+went_well _ _ (_, some fault) _ it well = absurd (grind only (it.0, well))
+
+just : {A : Type 0} {a b : A} → some a ≡ some b → a ≡ b
+just is = cc only is
+
+-- The four calls of `line`, one after the other from an empty writer.
+pub writes : (action who : List ℕ) (s0 s1 s2 s3 s4 : State)
+    → s0 ≡ new
+    → begin true s0 ≡ some s1
+    → key action s1 ≡ some s2
+    → put (quoted who) s2 ≡ some s3
+    → end true s3 ≡ some s4
+    → s4.text ++ [ 10 ] ≡ line action who
+writes action who s0 s1 s2 s3 s4 empty begun keyed written ended =
+    let after_begin : s1 ≡ state [ 123 ] [ true ] true false =
+      sym (just (sym (ap (begin true) empty) ∙ begun)) in
+    let after_key : s2 ≡ state (123 ∷ quoted action ++ [ 58 ]) [ true ] false true =
+      sym (just (sym (ap (key action) after_begin) ∙ keyed)) in
+    let after_value : s3 ≡ state (((123 ∷ quoted action ++ [ 58 ]) ++ []) ++ quoted who) [ true ] false false =
+      sym (just (sym (ap (put (quoted who)) after_key) ∙ written)) in
+    let after_end : s4 ≡ state ((((123 ∷ quoted action ++ [ 58 ]) ++ []) ++ quoted who) ++ [ 125 ]) [] false false =
+      sym (just (sym (ap (end true) after_value) ∙ ended)) in
+    ap (λ s. s.text ++ [ 10 ]) after_end ∙ grind (append_assoc, append-nil)
+
+pub line-returns-clause-says {𝓁} : line-returns-clause-says-goal {𝓁}
+line-returns-clause-says known text is =
+    let finished : known.borrow-end_object.new.1 ≡ none = grind in
+    let ended = went_well _ _ known.borrow-string.new _ known.end_object.ensures.value finished in
+    let written = went_well _ _ known.borrow-key.new _ known.string.ensures.value ended.0 in
+    let keyed = went_well _ _ known.borrow-begin_object.new _ known.key.ensures.value written.0 in
+    let begun = went_well _ _ known.new-json.result _ known.begin_object.ensures.begun keyed.0 in
+    let is_text : known.in_ok-text.field-0 ≡ known.borrow-end_object.new.0.text = grind in
+    let is_line = writes known.args.action.now known.args.who.now _ _ _ _ _
+        (ap (λ it. it.0) known.new-json.ensures.value) begun.1 keyed.1 written.1 ended.1 in
+    let pushed : known.borrow-try_push.new ≡ known.in_ok-text.field-0 ++ [ 10 ] = elim known.try_push.ensures.value [
+      | inl good ↦ good.1
+      | inr bad ↦ absurd (grind only (bad.0, known.ok.ensures.value, known.in_ok-ok.is))
+      ] in
+    just (sym is) ∙ pushed ∙ ap (◌++ [ 10 ]) is_text ∙ is_line
+
+pub line-returns-clause-one_line {𝓁} : line-returns-clause-one_line-goal {𝓁}
+line-returns-clause-one_line known text is =
+    subst IsOneLine (sym (line-returns-clause-says known text is))
+        (is_one_line known.args.action.now known.args.who.now)
+
+pub noted-returns {𝓁} : noted-returns-goal {𝓁}
+noted-returns known ok =
+    elim known.after-if-push_all.branch [
+      inl both ↦
+        both.push_all-then-push_all.ensures.value both.if-push_all-then-push_all.is
+          ∙ ap (◌++ known.args.form.now) (known.push_all.ensures.value both.if-push_all.is)
+    | inr failed ↦ absurd (grind only (failed.value-is, ok))
+    ]
+
+pub field_into-returns-then-is_empty {𝓁} : field_into-returns-then-is_empty-goal {𝓁}
+unfolding proto_field
+field_into-returns-then-is_empty known _ =
+    let empty : known.args.value.now ≡ [] = grind only (known.is_empty.ensures.value, known.if-is_empty.is) in
+    known.end-out ∙ sym (append-nil known.args.out.old) ∙ ap (known.args.out.old ++◌) (sym (ap (proto_field known.args.name.now) empty))
+
+pub spoken-returns-clause-says {𝓁} : spoken-returns-clause-says-goal {𝓁}
+unfolding spoken
+spoken-returns-clause-says known text is =
+    let plain_is = known.plain-plain.ensures.says _ known.in_ok-plain.is in
+    let json_is = known.line-json.ensures.says _ known.in_ok-json.is in
+    let proto_is = known.proto_text-proto.ensures.says _ known.in_ok-proto.is in
+    let xml_is = known.xml_text-xml.ensures.says _ known.in_ok-xml.is in
+    let after_plain : known.borrow-noted.new ≡ note_plain ++ plain known.args.action.now known.args.who.now =
+      grind only (known.noted.ensures.value known.if-not-noted.is, known.new-text.ensures.value,
+        known.as_bytes.ensures.same, known.as_slice.ensures.value, plain_is, append-nil) in
+    let after_json : known.borrow-noted-2.new
+        ≡ note_plain ++ plain known.args.action.now known.args.who.now ++ note_json
+          ++ line known.args.action.now known.args.who.now =
+      grind only (known.noted-2.ensures.value known.if-not-noted-2.is, known.as_slice-2.ensures.value, json_is,
+        after_plain) in
+    let after_proto : known.borrow-noted-3.new
+        ≡ note_plain ++ plain known.args.action.now known.args.who.now ++ note_json
+          ++ line known.args.action.now known.args.who.now ++ note_proto
+          ++ proto_text known.args.action.now known.args.who.now =
+      grind only (known.noted-3.ensures.value known.if-not-noted-3.is, known.as_slice-3.ensures.value, proto_is,
+        after_json) in
+    let after_xml : known.borrow-noted-4.new ≡ spoken known.args.action.now known.args.who.now =
+      grind only (known.noted-4.ensures.value known.if-not-noted-4.is, known.as_slice-4.ensures.value, xml_is,
+        after_proto) in
+    just (sym is) ∙ after_xml
+
+pub spoken-returns-clause-json {𝓁} : spoken-returns-clause-json-goal {𝓁}
+spoken-returns-clause-json known text is =
+    let json_is = known.line-json.ensures.says _ known.in_ok-json.is in
+    subst IsJsonLine json_is (known.line-json.ensures.json _ known.in_ok-json.is)
+
+pub spoken-returns-clause-one_line {𝓁} : spoken-returns-clause-one_line-goal {𝓁}
+spoken-returns-clause-one_line known text is =
+    let json_is = known.line-json.ensures.says _ known.in_ok-json.is in
+    subst IsOneLine json_is (known.line-json.ensures.one_line _ known.in_ok-json.is)
+
+pub said-returns {𝓁} : said-returns-goal {𝓁}
+said-returns known =
+    elim known.match-spoken.branch [
+      | inl way ↦
+          subst (Says known.args.action.now known.args.who.now) (sym way.value-is)
+            ( known.spoken.ensures.says _ way.in-Some.is
+            , known.spoken.ensures.json _ way.in-Some.is
+            , known.spoken.ensures.one_line _ way.in-Some.is
+            )
+      | inr way ↦
+          subst (Says known.args.action.now known.args.who.now) (sym way.value-is) tt
+    ]
+

@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Andrii Co.
+# SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+
+load("//bazel:rattle_proto.bzl", "rattle_proto_library")
+
+# greeting.proto becomes this crate: Greeting, encode, and descriptor(), written by protoc-gen-rattle.
+rattle_proto_library(
+    name = "greeting_pb",
+    proto = "//proto:greeting.proto",
+    visibility = ["//visibility:public"],
+)

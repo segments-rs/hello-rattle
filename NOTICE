@@ -1,0 +1,24 @@
+hello-rattle
+Copyright (c) 2026 Andrii Co.
+
+hello-rattle is licensed under the PolyForm Small Business License 1.0.0
+(SPDX: PolyForm-Small-Business-1.0.0), in LICENSE.md. Anyone who passes on a copy of any
+part of it must pass on those terms and the "Required Notice:" line at the top of LICENSE.md.
+
+These files are changed copies of a test program of Rattle, tests/programs/inputs/echo.
+They are under the Apache License 2.0, in LICENSES/Apache-2.0.txt:
+
+  specs/Lib.antt, proofs/Lib.antt, proofs/Invariants.antt, proofs/Guarantee.antt,
+  and the function `print` in src/main.rt
+
+  Rattle
+  Copyright 2026 Anthropic PBC
+  This product includes software developed at Anthropic PBC.
+
+The packages args, json, protobuf, protobuf_text and protoc_gen come from https://segments.rs when it
+is built, under the PolyForm Small Business License 1.0.0.
+
+The xml package in xml/ is the segments.rs xml crate with a Writer, under the same license.
+
+protoc 29.3, which Bazel fetches to compile greeting.proto, is Google's Protocol Buffers compiler,
+under the BSD 3-Clause License.

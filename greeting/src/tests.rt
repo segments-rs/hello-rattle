@@ -1,0 +1,102 @@
+// SPDX-FileCopyrightText: 2026 Andrii Co.
+// SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+
+//! What the proof leaves open: that a good command line gets an answer, and what the notes say.
+
+use crate::{Reply, reply};
+
+fn says(given: &[&[u8]], text: &[u8]) -> bool {
+    match reply(given) {
+        Reply::Line(got) => &got[..] == text,
+        _ => false,
+    }
+}
+
+fn refuses(given: &[&[u8]], start: &[u8]) -> bool {
+    match reply(given) {
+        Reply::Problem(text) => text.starts_with(start),
+        _ => false,
+    }
+}
+
+#[test]
+fn says_hello_world()
+    panics_only_if { ⊤ }
+{
+    assert!(says(
+        &[],
+        b"Earthlings - Unicode Transformation Format \xe2\x80\x93 8-bit\nhello world\nSynthetics - JavaScript Object Notation\n{\"hello\":\"world\"}\nSynthetics - Protobuf Text Format\naction: \"hello\"\nwho: \"world\"\nSynthetics - Extensible Markup Language\n<greeting><action>hello</action><who>world</who></greeting>\n",
+    ));
+}
+
+#[test]
+fn takes_both_options()
+    panics_only_if { ⊤ }
+{
+    assert!(says(
+        &[b"--action", b"I'm sorry", b"--who", b"Dave"],
+        b"Earthlings - Unicode Transformation Format \xe2\x80\x93 8-bit\nI'm sorry Dave\nSynthetics - JavaScript Object Notation\n{\"I'm sorry\":\"Dave\"}\nSynthetics - Protobuf Text Format\naction: \"I'm sorry\"\nwho: \"Dave\"\nSynthetics - Extensible Markup Language\n<greeting><action>I'm sorry</action><who>Dave</who></greeting>\n",
+    ));
+    assert!(says(
+        &[b"--action", b"greet", b"--who", b"Ada"],
+        b"Earthlings - Unicode Transformation Format \xe2\x80\x93 8-bit\ngreet Ada\nSynthetics - JavaScript Object Notation\n{\"greet\":\"Ada\"}\nSynthetics - Protobuf Text Format\naction: \"greet\"\nwho: \"Ada\"\nSynthetics - Extensible Markup Language\n<greeting><action>greet</action><who>Ada</who></greeting>\n",
+    ));
+    assert!(says(
+        &[b"--who=Ada", b"--action=greet"],
+        b"Earthlings - Unicode Transformation Format \xe2\x80\x93 8-bit\ngreet Ada\nSynthetics - JavaScript Object Notation\n{\"greet\":\"Ada\"}\nSynthetics - Protobuf Text Format\naction: \"greet\"\nwho: \"Ada\"\nSynthetics - Extensible Markup Language\n<greeting><action>greet</action><who>Ada</who></greeting>\n",
+    ));
+    assert!(says(
+        &[b"-w", b"Ada"],
+        b"Earthlings - Unicode Transformation Format \xe2\x80\x93 8-bit\nhello Ada\nSynthetics - JavaScript Object Notation\n{\"hello\":\"Ada\"}\nSynthetics - Protobuf Text Format\naction: \"hello\"\nwho: \"Ada\"\nSynthetics - Extensible Markup Language\n<greeting><action>hello</action><who>Ada</who></greeting>\n",
+    ));
+    assert!(says(
+        &[b"-abye"],
+        b"Earthlings - Unicode Transformation Format \xe2\x80\x93 8-bit\nbye world\nSynthetics - JavaScript Object Notation\n{\"bye\":\"world\"}\nSynthetics - Protobuf Text Format\naction: \"bye\"\nwho: \"world\"\nSynthetics - Extensible Markup Language\n<greeting><action>bye</action><who>world</who></greeting>\n",
+    ));
+    assert!(says(
+        &[b"--who", b""],
+        b"Earthlings - Unicode Transformation Format \xe2\x80\x93 8-bit\nhello \nSynthetics - JavaScript Object Notation\n{\"hello\":\"\"}\nSynthetics - Protobuf Text Format\naction: \"hello\"\nSynthetics - Extensible Markup Language\n<greeting><action>hello</action><who></who></greeting>\n",
+    ));
+}
+
+#[test]
+fn escapes_what_json_needs_escaped()
+    panics_only_if { ⊤ }
+{
+    assert!(says(
+        &[b"--who", b"\"},{\""],
+        b"Earthlings - Unicode Transformation Format \xe2\x80\x93 8-bit\nhello \"},{\"\nSynthetics - JavaScript Object Notation\n{\"hello\":\"\\\"},{\\\"\"}\nSynthetics - Protobuf Text Format\naction: \"hello\"\nwho: \"\\\"},{\\\"\"\nSynthetics - Extensible Markup Language\n<greeting><action>hello</action><who>\"},{\"</who></greeting>\n",
+    ));
+}
+
+#[test]
+fn escapes_what_xml_needs_escaped()
+    panics_only_if { ⊤ }
+{
+    assert!(says(
+        &[b"--who", b"A&B<C>D"],
+        b"Earthlings - Unicode Transformation Format \xe2\x80\x93 8-bit\nhello A&B<C>D\nSynthetics - JavaScript Object Notation\n{\"hello\":\"A&B<C>D\"}\nSynthetics - Protobuf Text Format\naction: \"hello\"\nwho: \"A&B<C>D\"\nSynthetics - Extensible Markup Language\n<greeting><action>hello</action><who>A&amp;B&lt;C&gt;D</who></greeting>\n",
+    ));
+}
+
+#[test]
+fn refuses_what_it_does_not_know()
+    panics_only_if { ⊤ }
+{
+    assert!(refuses(&[b"--whom", b"Ada"], b"hello-rattle: unknown option '--whom'; did you mean '--who'?\n"));
+    assert!(refuses(&[b"--who"], b"hello-rattle: "));
+    assert!(refuses(&[b"Ada"], b"hello-rattle: "));
+    assert!(refuses(&[b"--who", b"\xff"], b"hello-rattle: invalid value '"));
+    assert!(refuses(&[b"--who", b"a\nb\\"], b"hello-rattle: invalid value '"));
+}
+
+#[test]
+fn shows_its_help()
+    panics_only_if { ⊤ }
+{
+    let is_help = match reply(&[b"--help"]) {
+        Reply::Help(text) => text.starts_with(b"Usage: hello-rattle "),
+        _ => false,
+    };
+    assert!(is_help);
+}

@@ -1,0 +1,18 @@
+-- Copyright 2026 Anthropic PBC
+-- Copyright 2026 Andrii Co.
+-- SPDX-License-Identifier: Apache-2.0
+-- Changed from Rattle's tests/programs/inputs/echo.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.hello_rattle.crate.given use list-given, print-given
+from Rattle.hello_rattle.specs use Behind, texts
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub list {𝓁} : list-given {𝓁, _}
+list = record { loop-arguments = λ now. texts now.all ++ now.arguments ≡ now.args.arguments }
+
+abbrev pub print {𝓁} : print-given {𝓁, _}
+print = record { loop-bytes = λ now. Behind now.args.file now.args.text.now now.io.now now.bytes.now }

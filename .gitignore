@@ -1,0 +1,3 @@
+/bazel-*
+/image
+/user.bazelrc

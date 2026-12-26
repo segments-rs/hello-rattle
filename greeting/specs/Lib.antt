@@ -1,0 +1,178 @@
+-- SPDX-FileCopyrightText: 2026 Andrii Co.
+-- SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+
+-- What hello-rattle may say. This is the file to read: the build proves that the program keeps to it.
+
+pub mod Allows
+
+from Prim.Native.Nat use ℕ
+from Rattle.args.specs use Rule, last_value, read
+pub from Rattle.args.specs use Item, dashes, is_given, now_of, option, same, texts
+from Rattle.greeting.types use Help, Line, Problem, Reply
+from Rattle.json.specs use IsJson, quoted
+pub from Rattle.protobuf_text.specs.Strings use all_escaped as proto_all_escaped, quoted as proto_quoted
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+-- `{`, the action, `:`, whom, `}` and a line feed. `quoted` is the json package's: quotes round the text, and an escape
+-- for each byte that needs one.
+abbrev pub line : (action who : List ℕ) → List ℕ
+line action who = 123 ∷ quoted action ++ 58 ∷ quoted who ++ [ 125, 10 ]
+
+-- The action, a space, whom, and a line feed.
+abbrev pub plain : (action who : List ℕ) → List ℕ
+plain action who = action ++ 32 ∷ who ++ [ 10 ]
+
+abbrev pub proto_field : (name value : List ℕ) → List ℕ
+proto_field _ [] = []
+proto_field name value = name ++ [ 58, 32 ] ++ proto_quoted true value ++ [ 10 ]
+
+-- protobuf's text format of hello.Greeting: fields in number order, empty proto3 strings left out.
+abbrev pub proto_text : (action who : List ℕ) → List ℕ
+proto_text action who = proto_field [ 97, 99, 116, 105, 111, 110 ] action ++ proto_field [ 119, 104, 111 ] who
+
+-- Canonical XML 1.0 of text: `&`, `<` and `>` become `&amp;`, `&lt;` and `&gt;`, and CR becomes `&#xD;`.
+abbrev pub xml_escape : ℕ → List ℕ
+xml_escape byte =
+    cond (eqb byte 38) [ 38, 97, 109, 112, 59 ]
+      (cond (eqb byte 60) [ 38, 108, 116, 59 ]
+        (cond (eqb byte 62) [ 38, 103, 116, 59 ]
+          (cond (eqb byte 13) [ 38, 35, 120, 68, 59 ] [ byte ])))
+
+abbrev pub xml_escaped : List ℕ → List ℕ
+xml_escaped [] = []
+xml_escaped (byte ∷ rest) = xml_escape byte ++ xml_escaped rest
+
+-- `<greeting><action>ACTION</action><who>WHO</who></greeting>`, Canonical XML 1.0 of that greeting.
+abbrev pub xml_markup : (action who : List ℕ) → List ℕ
+xml_markup action who =
+    [ 60, 103, 114, 101, 101, 116, 105, 110, 103, 62, 60, 97, 99, 116, 105, 111, 110, 62 ]
+      ++ xml_escaped action
+      ++ [ 60, 47, 97, 99, 116, 105, 111, 110, 62, 60, 119, 104, 111, 62 ]
+      ++ xml_escaped who
+      ++ [ 60, 47, 119, 104, 111, 62, 60, 47, 103, 114, 101, 101, 116, 105, 110, 103, 62 ]
+
+-- That XML, and a line feed.
+abbrev pub xml_text : (action who : List ℕ) → List ℕ
+xml_text action who = xml_markup action who ++ [ 10 ]
+
+-- The note before the plain text. The dash is U+2013, UTF-8 of `–`.
+abbrev pub note_plain : List ℕ
+note_plain =
+    [ 69, 97, 114, 116, 104, 108, 105, 110, 103, 115, 32, 45, 32, 85, 110, 105, 99, 111, 100, 101, 32, 84, 114, 97, 110, 115
+    , 102, 111, 114, 109, 97, 116, 105, 111, 110, 32, 70, 111, 114, 109, 97, 116, 32, 226, 128, 147, 32, 56, 45, 98, 105, 116, 10
+    ]
+
+abbrev pub note_json : List ℕ
+note_json =
+    [ 83, 121, 110, 116, 104, 101, 116, 105, 99, 115, 32, 45, 32, 74, 97, 118, 97, 83, 99, 114, 105, 112, 116, 32, 79, 98, 106
+    , 101, 99, 116, 32, 78, 111, 116, 97, 116, 105, 111, 110, 10
+    ]
+
+abbrev pub note_proto : List ℕ
+note_proto =
+    [ 83, 121, 110, 116, 104, 101, 116, 105, 99, 115, 32, 45, 32, 80, 114, 111, 116, 111, 98, 117, 102, 32, 84, 101, 120, 116
+    , 32, 70, 111, 114, 109, 97, 116, 10
+    ]
+
+abbrev pub note_xml : List ℕ
+note_xml =
+    [ 83, 121, 110, 116, 104, 101, 116, 105, 99, 115, 32, 45, 32, 69, 120, 116, 101, 110, 115, 105, 98, 108, 101, 32, 77, 97
+    , 114, 107, 117, 112, 32, 76, 97, 110, 103, 117, 97, 103, 101, 10
+    ]
+
+-- Each note, then that form: plain text, JSON, protobuf text, then XML.
+abbrev pub spoken : (action who : List ℕ) → List ℕ
+spoken action who =
+    note_plain ++ plain action who ++ note_json ++ line action who ++ note_proto ++ proto_text action who
+      ++ note_xml ++ xml_text action who
+
+abbrev pub hello : List ℕ
+hello = [ 104, 101, 108, 108, 111 ]
+
+abbrev pub world : List ℕ
+world = [ 119, 111, 114, 108, 100 ]
+
+-- The notes, then hello world, then {"hello":"world"}, then the protobuf text of that greeting, then its XML.
+abbrev pub hello_world : List ℕ
+hello_world = spoken hello world
+
+pub the_default : spoken hello world ≡ hello_world
+the_default = refl
+
+-- One JSON value, by the grammar of RFC 8259, and then a line feed.
+abbrev pub IsJsonLine : List ℕ → Type 0
+IsJsonLine text = (value : List ℕ) × IsJson value × (text ≡ value ++ [ 10 ])
+
+abbrev pub no_controls : List ℕ → Bool
+no_controls [] = true
+no_controls (byte ∷ rest) = leb 32 byte && no_controls rest
+
+-- The line feed at its end is the only one, and no other byte is below 32, such as the one that starts a terminal's
+-- escapes. So nobody can use an argument to forge a second line of a log.
+abbrev pub IsOneLine : List ℕ → Type 0
+IsOneLine text = (start : List ℕ) × (text ≡ start ++ [ 10 ]) × (no_controls start ≡ true)
+
+abbrev pub Says : (action who : List ℕ) → Reply → Type 0
+Says action who (Line text) = (text ≡ spoken action who) × IsJsonLine (line action who) × IsOneLine (line action who)
+Says _ _ (Help _) = ⊥
+Says _ _ (Problem _) = Unit {0}
+
+abbrev pub IsProblem : Reply → Type 0
+IsProblem (Problem _) = Unit {0}
+IsProblem _ = ⊥
+
+-- ---- What the arguments ask for
+
+-- `-h` or `--help`, which takes no value and stops the reading.
+abbrev pub help : Rule
+help = record { names = [ [ 45, 104 ], [ 45, 45, 104, 101, 108, 112 ] ]; takes_value = false; stops = true }
+
+-- `-a` or `--action`, with a value.
+abbrev pub action : Rule
+action = record {
+  names = [ [ 45, 97 ], [ 45, 45, 97, 99, 116, 105, 111, 110 ] ];
+  takes_value = true;
+  stops = false;
+}
+
+-- `-w` or `--who`, with a value.
+abbrev pub who : Rule
+who = record { names = [ [ 45, 119 ], [ 45, 45, 119, 104, 111 ] ]; takes_value = true; stops = false }
+
+abbrev pub options : List Rule
+options = [ help, action, who ]
+
+-- What the arguments after the program's name are read as: the options among them, each by its place in the list above
+-- and with its value. `read` is the args package's.
+abbrev pub ReadsAs : (given : List (List ℕ)) → List Item → Type 0
+ReadsAs given items = read options given ≡ some items
+
+abbrev pub given_or : (default : List ℕ) → Option (List ℕ) → List ℕ
+given_or default none = default
+given_or _ (some value) = value
+
+-- What `--action` was given, or hello, and what `--who` was given, or world.
+abbrev pub action_in : List Item → List ℕ
+action_in items = given_or hello (last_value 1 items)
+
+abbrev pub who_in : List Item → List ℕ
+who_in items = given_or world (last_value 2 items)
+
+-- The greeting has the action and whom that the arguments ask for: a note, then plain text, then a note and JSON on one
+-- line, then a note and protobuf text, then a note and XML.
+abbrev pub IsGreeting : (given : List (List ℕ)) → List ℕ → Type 0
+IsGreeting given text =
+    (items : List Item) × ReadsAs given items × (text ≡ spoken (action_in items) (who_in items))
+    × IsJsonLine (line (action_in items) (who_in items)) × IsOneLine (line (action_in items) (who_in items))
+
+abbrev pub AsksHelp : (given : List (List ℕ)) → Type 0
+AsksHelp given = (items : List Item) × ReadsAs given items × (is_given 0 items ≡ true)
+
+abbrev pub Answers : (given : List (List ℕ)) → Reply → Type 0
+Answers given (Line text) = IsGreeting given text
+Answers given (Help _) = AsksHelp given
+Answers _ (Problem _) = Unit {0}

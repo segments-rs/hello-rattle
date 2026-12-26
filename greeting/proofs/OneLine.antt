@@ -1,0 +1,36 @@
+-- SPDX-FileCopyrightText: 2026 Andrii Co.
+-- SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+
+-- Whatever the action and whom, the line has no control character before its end.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.greeting.specs use IsOneLine, line, no_controls
+from Rattle.json.specs use escape, escaped, quoted
+from native.Bool use eqb, leb, ltb
+from std.Bool use cond, false, true, ◌&&◌
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub joined : (a b : List ℕ) → no_controls (a ++ b) ≡ no_controls a && no_controls b
+joined [] _ = refl
+joined (byte ∷ a) b = grind (joined a b)
+
+pub of_escape : (c : ℕ) → no_controls (escape c) ≡ true
+of_escape c = grind auto
+
+pub of_escaped : (text : List ℕ) → no_controls (escaped text) ≡ true
+of_escaped [] = refl
+of_escaped (c ∷ rest) = grind only (joined (escape c) (escaped rest), of_escape c, of_escaped rest)
+
+pub of_quoted : (text : List ℕ) → no_controls (quoted text) ≡ true
+of_quoted text = grind only (joined (escaped text) [ 34 ], of_escaped text)
+
+pub is_one_line : (action who : List ℕ) → IsOneLine (line action who)
+is_one_line action who =
+    let whom : no_controls (quoted who ++ [ 125 ]) ≡ true = grind only (joined (quoted who) [ 125 ], of_quoted who) in
+    (123 ∷ (quoted action ++ (58 ∷ (quoted who ++ [ 125 ]))),
+      grind (append_assoc),
+      joined (quoted action) (58 ∷ (quoted who ++ [ 125 ]))
+        ∙ ap (◌&& no_controls (quoted who ++ [ 125 ])) (of_quoted action)
+        ∙ whom)

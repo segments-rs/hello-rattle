@@ -1,0 +1,334 @@
+// SPDX-FileCopyrightText: 2026 Andrii Co.
+// SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+
+//! What hello-rattle says to its arguments: a note, then plain text, JSON, protobuf text, and XML, or a problem for a
+//! person. It does no IO.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use args::{Check, Command, NoCustom, Opt, Problem, Reason, Slot, Takes};
+use greeting_pb::Greeting;
+use json::Writer;
+use protobuf_text::{Schema, Unknown, write};
+use xml::Writer as XmlWriter;
+
+#[cfg(test)]
+mod tests;
+
+const COMMAND: Command = Command {
+    program: b"hello-rattle",
+    summary: b"Prints a greeting as plain text, JSON, protobuf text, and XML, each after a note.",
+    options: &[
+        Opt {
+            names: &[b"-h", b"--help"],
+            takes: Takes::Nothing,
+            check: Check::Any,
+            required: false,
+            repeats: false,
+            stops: true,
+            help: b"show this help",
+        },
+        Opt {
+            names: &[b"-a", b"--action"],
+            takes: Takes::Value(b"ACTION"),
+            check: Check::Any,
+            required: false,
+            repeats: false,
+            stops: false,
+            help: b"what to do (hello)",
+        },
+        Opt {
+            names: &[b"-w", b"--who"],
+            takes: Takes::Value(b"WHO"),
+            check: Check::Any,
+            required: false,
+            repeats: false,
+            stops: false,
+            help: b"whom to do it to (world)",
+        },
+    ],
+    positionals: &[],
+    help_hint: b"hello-rattle --help",
+};
+const HELP: usize = 0;
+const ACTION: usize = 1;
+const WHO: usize = 2;
+
+/// What to print, and where.
+#[derive(Drop)]
+pub enum Reply {
+    /// The greeting, for standard output.
+    Line(Vec<u8>),
+    /// The help that was asked for. It goes to standard error, so that standard output only ever has the greeting.
+    Help(Vec<u8>),
+    /// What is wrong, for standard error.
+    Problem(Vec<u8>),
+}
+
+fn has_control(text: &str) -> bool {
+    for &byte in text.as_bytes() {
+        if byte < 32 {
+            return true;
+        }
+    }
+    false
+}
+
+fn push_all(out: &mut Vec<u8>, bytes: &[u8]) -> bool
+    ensures { result ≡ true → out.new ≡ out.old ++ bytes.now }
+{
+    out.try_extend_from_copies(bytes).is_ok()
+}
+
+/// `ACTION WHO` and a line feed, or None if there is no memory for it. Control characters are refused before this.
+pub fn plain(action: &str, who: &str) -> Option<Vec<u8>>
+    ensures says { (text : List ℕ) → result ≡ Some text → text ≡ specs.plain action.now who.now }
+{
+    let mut text = Vec::new();
+    if !push_all(&mut text, action.as_bytes()) || text.try_push(b' ').is_err() {
+        return None;
+    }
+    if !push_all(&mut text, who.as_bytes()) || text.try_push(b'\n').is_err() {
+        return None;
+    }
+    Some(text)
+}
+
+/// `{"ACTION":"WHO"}` and a line feed, or None if there is no memory for it.
+pub fn line(action: &str, who: &str) -> Option<Vec<u8>>
+    ensures says { (text : List ℕ) → result ≡ Some text → text ≡ specs.line action.now who.now }
+    ensures json { (text : List ℕ) → result ≡ Some text → specs.IsJsonLine text }
+    ensures one_line { (text : List ℕ) → result ≡ Some text → specs.IsOneLine text }
+{
+    let mut json = Writer::new();
+    json.begin_object();
+    json.key(action);
+    json.string(who);
+    json.end_object();
+    let mut text = json.finish().ok()?;
+    text.try_push(b'\n').ok()?;
+    Some(text)
+}
+
+fn descriptor_set() -> Option<Vec<u8>> {
+    let descriptor = greeting_pb::descriptor();
+    let mut set = Vec::new();
+    if set.try_push(0x0a).is_err() {
+        return None;
+    }
+    let mut length = descriptor.len();
+    while length >= 128 {
+        if set.try_push(((length % 128) as u8) | 0x80).is_err() {
+            return None;
+        }
+        length /= 128;
+    }
+    if set.try_push(length as u8).is_err() || !push_all(&mut set, descriptor) {
+        return None;
+    }
+    Some(set)
+}
+
+fn greeting_of(action: &str, who: &str) -> Option<Greeting> {
+    let mut greeting = Greeting::new();
+    if !push_all(&mut greeting.action, action.as_bytes()) || !push_all(&mut greeting.who, who.as_bytes()) {
+        return None;
+    }
+    Some(greeting)
+}
+
+fn quote_into(out: &mut Vec<u8>, bytes: &[u8]) -> bool
+    ensures { result ≡ true → out.new ≡ out.old ++ specs.proto_quoted true bytes.now }
+{
+    if out.try_push(b'"').is_err() {
+        return false;
+    }
+    for &c in bytes {
+        let ok = if c == b'\n' {
+            push_all(out, b"\\n")
+        } else if c == b'\r' {
+            push_all(out, b"\\r")
+        } else if c == b'\t' {
+            push_all(out, b"\\t")
+        } else if c == b'"' || c == b'\\' {
+            push_all(out, &[b'\\', c])
+        } else if c < 32 || c == 127 {
+            push_all(out, &[b'\\', b'0' + c / 64, b'0' + (c / 8) % 8, b'0' + c % 8])
+        } else {
+            out.try_push(c).is_ok()
+        };
+        if !ok {
+            return false;
+        }
+    }
+    out.try_push(b'"').is_ok()
+}
+
+fn field_into(out: &mut Vec<u8>, name: &[u8], value: &str) -> bool
+    ensures { result ≡ true → out.new ≡ out.old ++ specs.proto_field name.now value.now }
+{
+    if value.is_empty() {
+        return true;
+    }
+    push_all(out, name) && push_all(out, b": ") && quote_into(out, value.as_bytes()) && out.try_push(b'\n').is_ok()
+}
+
+/// The protobuf text of this greeting, written here so that the bytes are known. Empty proto3 strings are left out.
+fn shown(action: &str, who: &str) -> Option<Vec<u8>>
+    ensures says { (text : List ℕ) → result ≡ Some text → text ≡ specs.proto_text action.now who.now }
+{
+    let mut text = Vec::new();
+    if !field_into(&mut text, b"action", action) || !field_into(&mut text, b"who", who) {
+        return None;
+    }
+    Some(text)
+}
+
+/// The protobuf text of `Greeting { action, who }`, from the generated message and `protobuf_text`, or None if that
+/// text isn't the one this crate specifies.
+pub fn proto_text(action: &str, who: &str) -> Option<Vec<u8>>
+    ensures says { (text : List ℕ) → result ≡ Some text → text ≡ specs.proto_text action.now who.now }
+{
+    let greeting = greeting_of(action, who)?;
+    let bytes = greeting.to_vec()?;
+    let set = descriptor_set()?;
+    let schema = Schema::read(set.as_slice()).ok()?;
+    let message = schema.message("hello.Greeting")?;
+    let written = write(&schema, message, bytes.as_slice(), Unknown::Refuse, 1 << 20).ok()?;
+    let text = shown(action, who)?;
+    if written.as_slice() != text.as_slice() {
+        return None;
+    }
+    Some(written)
+}
+
+/// The XML of this greeting: Canonical XML 1.0 from the `xml` package's writer, then a line feed. None if
+/// that text isn't the one this crate specifies. Kept apart so that XML is easy to take out.
+pub fn xml_text(action: &str, who: &str) -> Option<Vec<u8>>
+    ensures says { (text : List ℕ) → result ≡ Some text → text ≡ specs.xml_text action.now who.now }
+{
+    let mut xml = XmlWriter::new();
+    xml.begin("greeting");
+    xml.begin("action");
+    xml.text(action);
+    xml.end();
+    xml.begin("who");
+    xml.text(who);
+    xml.end();
+    xml.end();
+    let mut written = xml.finish().ok()?;
+    written.try_push(b'\n').ok()?;
+    Some(written)
+}
+
+/// A note, then that form of the greeting.
+fn noted(out: &mut Vec<u8>, note: &[u8], form: &[u8]) -> bool
+    ensures { result ≡ true → out.new ≡ out.old ++ note.now ++ form.now }
+{
+    push_all(out, note) && push_all(out, form)
+}
+
+/// Plain text, JSON, protobuf text and XML, each after its note.
+pub fn spoken(action: &str, who: &str) -> Option<Vec<u8>>
+    ensures says { (text : List ℕ) → result ≡ Some text → text ≡ specs.spoken action.now who.now }
+    ensures json { (text : List ℕ) → result ≡ Some text → specs.IsJsonLine (specs.line action.now who.now) }
+    ensures one_line { (text : List ℕ) → result ≡ Some text → specs.IsOneLine (specs.line action.now who.now) }
+{
+    let mut text = Vec::new();
+    let plain = plain(action, who)?;
+    if !noted(&mut text, "Earthlings - Unicode Transformation Format – 8-bit\n".as_bytes(), plain.as_slice()) {
+        return None;
+    }
+    let json = line(action, who)?;
+    if !noted(&mut text, b"Synthetics - JavaScript Object Notation\n", json.as_slice()) {
+        return None;
+    }
+    let proto = proto_text(action, who)?;
+    if !noted(&mut text, b"Synthetics - Protobuf Text Format\n", proto.as_slice()) {
+        return None;
+    }
+    let xml = xml_text(action, who)?;
+    if !noted(&mut text, b"Synthetics - Extensible Markup Language\n", xml.as_slice()) {
+        return None;
+    }
+    Some(text)
+}
+
+/// Answers the arguments that follow the program's name.
+pub fn reply(given: &[&[u8]]) -> Reply
+    ensures { specs.Answers (specs.texts given.now) result }
+{
+    let found = match args::parse(&COMMAND, given, &NoCustom) {
+        Ok(found) => found,
+        Err(problem) => return Reply::Problem(explained(problem)),
+    };
+    if found.has(HELP) {
+        let mut out = [0; 1024];
+        let length = args::help(&COMMAND, &mut out);
+        return Reply::Help(out[..length].to_vec());
+    }
+    let action = match text_of(found.value(ACTION), "hello") {
+        Ok(text) => text,
+        Err(value) => return not_text(ACTION, b"--action", value),
+    };
+    let who = match text_of(found.value(WHO), "world") {
+        Ok(text) => text,
+        Err(value) => return not_text(WHO, b"--who", value),
+    };
+    said(action, who)
+}
+
+fn said(action: &str, who: &str) -> Reply
+    ensures { specs.Says action.now who.now result }
+{
+    if has_control(action) {
+        return not_control(ACTION, b"--action", action.as_bytes());
+    }
+    if has_control(who) {
+        return not_control(WHO, b"--who", who.as_bytes());
+    }
+    match spoken(action, who) {
+        Some(text) => Reply::Line(text),
+        None => Reply::Problem(b"hello-rattle: out of memory\n".to_vec()),
+    }
+}
+
+/// The value as text, or the default if there is none. An argument can be any bytes, but JSON takes only UTF-8.
+fn text_of<'a>(value: Option<&'a [u8]>, default: &'a str) -> Result<&'a str, &'a [u8]>
+    ensures { (text : _) → result ≡ Ok text → text.now ≡ specs.given_or default.now (specs.now_of value) }
+{
+    match value {
+        Some(bytes) => str::from_utf8(bytes).map_err(|_| bytes),
+        None => Ok(default),
+    }
+}
+
+fn refused(option: usize, given: &[u8], value: &[u8], why: &'static [u8]) -> Reply
+    ensures { specs.IsProblem result }
+{
+    Reply::Problem(explained(Problem::Invalid {
+        slot: Slot::Option(option),
+        given,
+        value,
+        reason: Reason::Says(why),
+    }))
+}
+
+fn not_text(option: usize, given: &[u8], value: &[u8]) -> Reply
+    ensures { specs.IsProblem result }
+{
+    refused(option, given, value, b"it must be UTF-8")
+}
+
+fn not_control(option: usize, given: &[u8], value: &[u8]) -> Reply
+    ensures { specs.IsProblem result }
+{
+    refused(option, given, value, b"it must have no control character")
+}
+
+fn explained(problem: Problem<'_>) -> Vec<u8> {
+    let mut out = [0; 1024];
+    let length = args::explain(&COMMAND, problem, &mut out);
+    out[..length].to_vec()
+}

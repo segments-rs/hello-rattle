@@ -1,0 +1,59 @@
+// SPDX-FileCopyrightText: 2026 Andrii Co.
+// SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+
+//! `hello-rattle`: prints a greeting as plain text, JSON, protobuf text, and XML, each after a note: `hello world` or what `--action` and `--who` say.
+//!
+//! The verdict covers all of its system calls. They are writes to standard output or standard error, and standard output
+//! gets the line and nothing else. It never panics.
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+use greeting::Reply;
+use std::env::{self, Args};
+use std::io;
+
+const OUTPUT: u32 = 1;
+const NOTES: u32 = 2;
+
+fn list(mut arguments: Args) -> Vec<&'static [u8]>
+    ensures { specs.texts result ≡ arguments }
+{
+    let mut all = Vec::new();
+    while let Some(argument) = arguments.next_bytes() {
+        all.push(argument);
+    }
+    all
+}
+
+/// Writes the text, as Rattle's own example `echo` does (see NOTICE), and returns `status`, or 1 if a write fails. A write
+/// may take only some of the bytes.
+fn print(file: u32, text: &[u8], status: u8) -> u8
+    requires io { [] ≡ io.old }
+    always io { specs.Own (specs.Printing file text.now) io.log }
+    ensures io { specs.Printed file text.now status result io.new }
+{
+    let mut bytes = text;
+    while bytes.len() > 0 {
+        match io::write(file, bytes) {
+            Ok(written) => bytes = bytes.split_at(written).1,
+            Err(_) => return 1,
+        }
+    }
+    status
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Speaking (specs.after_path this-call.inputs.arguments)) io.log }
+    ensures io { specs.Exits (specs.after_path this-call.inputs.arguments) result (specs.all_calls io.log) }
+{
+    let mut arguments = env::args();
+    let _path = arguments.next_bytes();
+    let given = list(arguments);
+    match greeting::reply(given.as_slice()) {
+        Reply::Line(text) => print(OUTPUT, text.as_slice(), 0),
+        Reply::Help(text) => print(NOTES, text.as_slice(), 0),
+        Reply::Problem(text) => print(NOTES, text.as_slice(), 2),
+    }
+}

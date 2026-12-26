@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: 2026 Andrii Co.
+# SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+#
+# Proves the program, puts it in an Alpine image, tests the image, and publishes it from main and from tags.
+name: image
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # 1. Rattle, checked by its hash.
+      - uses: segments-rs/setup-rattle@v1
+        with:
+          version: 2026.12.25
+
+      # 2. The proofs and the unit tests. A failed proof shows on its line of the pull request, and stops the job here.
+      - uses: segments-rs/prove-rattle@v1
+
+      # 3. The image, with the very file that was proved in place of the Dockerfile's first stage.
+      - name: Build the image
+        run: |
+          install -D bazel-bin/hello_rattle image/hello-rattle
+          docker build --build-context proved=image --tag "$IMAGE" .
+          docker image ls "$IMAGE"
+
+      # 4. What it prints, byte for byte.
+      - name: Test the image
+        run: ./test-image.sh "$IMAGE"
+
+      # 5. latest from main, and v1.2.3 from the tag v1.2.3. A pull request publishes nothing.
+      - name: Publish the image
+        if: ${{ github.event_name == 'push' }}
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE" "$IMAGE:$TAG"
+          docker push "$IMAGE:$TAG"

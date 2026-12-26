@@ -1,0 +1,71 @@
+-- SPDX-FileCopyrightText: 2026 Andrii Co.
+-- SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+
+-- What the claim comes to, in terms of the bytes that standard output gets.
+from RattleGenerated.Prelude use ThisTarget
+mod Meaning ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.greeting.specs use
+    Item, ReadsAs, action_in, dashes, hello, hello_world, is_given, option, same, spoken, who_in
+from Rattle.hello_rattle.specs use Behind, Exits, at_first, wrote
+from Rattle.std.specs.Lemmas.Io use append_assoc, append_nothing, take-drop, write_adds_output
+from Rattle.std.specs.System.Io use Exchange, bytes_out, count_of
+from native.List use drop
+from std.Bool use false
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+bytes_so_far : (file : ℕ) (text waiting : List ℕ) (calls : List Exchange)
+    → Behind file text calls waiting → bytes_out file calls ++ waiting ≡ text
+bytes_so_far _ _ _ _ at_first = refl
+bytes_so_far file text _ _ (wrote before _ waiting earlier it) =
+    ap (◌++ drop (count_of it.call) waiting) (write_adds_output it)
+      ∙ append_assoc (bytes_out file before) _ _
+      ∙ ap (bytes_out file before ++◌) (take-drop (count_of it.call) waiting)
+      ∙ bytes_so_far file text waiting before earlier
+
+-- ---- What some command lines print
+
+-- Status 0 means that standard output got the line that the arguments ask for and nothing else, if they don't ask for
+-- help.
+printed : (given : List (List ℕ)) (items : List Item) (calls : List Exchange)
+    → ReadsAs given items → is_given 0 items ≡ false
+    → Exits given 0 calls → bytes_out 1 calls ≡ spoken (action_in items) (who_in items)
+printed _ items calls reads _ (inl (_, text, (own, own_reads, is_line, _, _), all_of_it)) =
+    let same : own ≡ items = grind only (sym own_reads ∙ reads) in
+    sym (append_nothing (bytes_out 1 calls)) ∙ bytes_so_far 1 text [] calls all_of_it ∙ is_line
+      ∙ ap (λ items. spoken (action_in items) (who_in items)) same
+printed _ items _ reads no_help (inr (inl (_, (own, own_reads, help), _, _))) =
+    let same : own ≡ items = grind only (sym own_reads ∙ reads) in
+    absurd (grind only (sym (ap (is_given 0) same) ∙ help, no_help))
+printed _ _ _ _ _ (inr (inr (inl (is_one, _)))) = absurd (omega only is_one)
+printed _ _ _ _ _ (inr (inr (inr (is_two, _, _)))) = absurd (omega only is_two)
+
+-- `--who` and `--action`
+abbrev who_name : List ℕ
+who_name = [ 45, 45, 119, 104, 111 ]
+
+abbrev action_name : List ℕ
+action_name = [ 45, 45, 97, 99, 116, 105, 111, 110 ]
+
+-- hello-rattle
+pub without_arguments : (calls : List Exchange) → Exits [] 0 calls → bytes_out 1 calls ≡ hello_world
+without_arguments calls = printed [] [] calls refl refl
+
+-- hello-rattle --who NAME, for any name but `--`, which the args package doesn't take as a value
+pub with_who : (name : List ℕ) (calls : List Exchange) → same name dashes ≡ false
+    → Exits [ who_name, name ] 0 calls → bytes_out 1 calls ≡ spoken hello name
+with_who name calls plain = printed [ who_name, name ] [ option 2 name ] calls (rw plain refl) refl
+
+-- hello-rattle --action WHAT --who NAME
+pub with_both : (what name : List ℕ) (calls : List Exchange) → same what dashes ≡ false → same name dashes ≡ false
+    → Exits [ action_name, what, who_name, name ] 0 calls → bytes_out 1 calls ≡ spoken what name
+with_both what name calls plain also = printed [ action_name, what, who_name, name ] [ option 1 what, option 2 name ]
+    calls (rw (plain, also) refl) refl
+
+-- hello-rattle --who=NAME
+pub with_equals : (name : List ℕ) (calls : List Exchange)
+    → Exits [ [ 45, 45, 119, 104, 111, 61 ] ++ name ] 0 calls → bytes_out 1 calls ≡ spoken hello name
+with_equals name calls = printed [ [ 45, 45, 119, 104, 111, 61 ] ++ name ] [ option 2 name ] calls refl refl

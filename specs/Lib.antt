@@ -1,0 +1,60 @@
+-- Copyright 2026 Anthropic PBC
+-- Copyright 2026 Andrii Co.
+-- SPDX-License-Identifier: Apache-2.0
+-- Changed from Rattle's tests/programs/inputs/echo.
+
+-- What hello-rattle claims of its system calls, from its first to its exit.
+
+from Prim.Native.Nat use ℕ
+from Rattle.greeting.specs use AsksHelp, IsGreeting
+pub from Rattle.greeting.specs use texts
+pub from Rattle.std.specs.System.Io use Own, all_calls
+from Rattle.std.specs.System.Io use Exchange, Writes, count_of
+from RattleIntegers.Integer use negsuc
+from native.List use drop
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- The first argument is the program's path.
+abbrev pub after_path : List (List ℕ) → List (List ℕ)
+after_path [] = []
+after_path (_ ∷ given) = given
+
+-- The calls so far are writes to this file, and have written all of the text but the bytes that wait.
+pub data Behind (file : ℕ) (text : List ℕ) : (calls : List Exchange) (waiting : List ℕ) → Type 0 where
+  at_first : Behind file text [] text
+  wrote : (before after : List Exchange) (waiting : List ℕ)
+      → Behind file text before waiting
+      → (it : Writes file waiting before after) → Behind file text after (drop (count_of it.call) waiting)
+
+abbrev pub Printing : (file : ℕ) (text : List ℕ) → List Exchange → Type 0
+Printing file text calls = (waiting : List ℕ) × Behind file text calls waiting
+
+abbrev pub Wrote : (file : ℕ) (text : List ℕ) → List Exchange → Type 0
+Wrote file text calls = Behind file text calls []
+
+abbrev pub HasFailed : List Exchange → Type 0
+HasFailed calls =
+    (earlier : List Exchange) × (last : Exchange) × (earlier ++ [ last ] ≡ calls)
+    × (error : ℕ) × (last.result ≡ negsuc error)
+
+abbrev pub Printed : (file : ℕ) (text : List ℕ) (wanted status : ℕ) → List Exchange → Type 0
+Printed file text wanted status calls =
+    ((status ≡ wanted) × Wrote file text calls) ⊎ ((status ≡ 1) × HasFailed calls)
+
+-- At every moment the program has printed a part of one text, and nothing else. On standard output (1) that text is the
+-- greeting that the arguments ask for: a note, then plain text, JSON, protobuf text, and XML. Anything else goes to standard error (2).
+abbrev pub Speaking : (given : List (List ℕ)) → List Exchange → Type 0
+Speaking given calls =
+    ((text : List ℕ) × IsGreeting given text × Printing 1 text calls)
+    ⊎ ((text : List ℕ) × Printing 2 text calls)
+
+-- Status 0 means that all of the line is out, or the help, if the arguments ask for it. 1 is a write that failed, and
+-- 2 a problem that standard error has in full.
+abbrev pub Exits : (given : List (List ℕ)) (status : ℕ) → List Exchange → Type 0
+Exits given status calls =
+    ((status ≡ 0) × (text : List ℕ) × IsGreeting given text × Wrote 1 text calls)
+    ⊎ (((status ≡ 0) × AsksHelp given × (text : List ℕ) × Wrote 2 text calls)
+    ⊎ (((status ≡ 1) × HasFailed calls)
+    ⊎ ((status ≡ 2) × (text : List ℕ) × Wrote 2 text calls)))

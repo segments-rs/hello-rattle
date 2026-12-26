@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Andrii Co.
+# SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "greeting",
+    # The table of options is a constant.
+    const_eval = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//greeting_pb",
+        "@args//:args",
+        "@json//:json",
+        "@protobuf//:protobuf",
+        "@protobuf_text//:protobuf_text",
+        "//xml:xml",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "greeting_test",
+    size = "small",
+    crate = ":greeting",
+)

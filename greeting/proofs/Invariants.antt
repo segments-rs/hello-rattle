@@ -1,0 +1,28 @@
+-- SPDX-FileCopyrightText: 2026 Andrii Co.
+-- SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+
+from RattleGenerated.Prelude use ThisTarget, [], true, ⊤
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.greeting.crate.given use descriptor_set-given, has_control-given, quote_into-given
+from Rattle.greeting.specs use proto_all_escaped, proto_quoted
+from std.List use ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev pub has_control {𝓁} : has_control-given {𝓁, _}
+has_control = record {
+  loop-byte = λ now. ⊤;
+}
+
+abbrev pub quote_into {𝓁} : quote_into-given {𝓁, _}
+quote_into = record {
+  loop-c = λ now.
+    now.out.old ++ proto_all_escaped true now.c-iterator ++ [ 34 ]
+      ≡ now.args.out.old ++ proto_quoted true now.args.bytes.now;
+}
+
+abbrev pub descriptor_set {𝓁} : descriptor_set-given {𝓁, _}
+descriptor_set = record {
+  loop-length = λ now. ⊤;
+  loop-length-measure = λ now. now.length;
+}

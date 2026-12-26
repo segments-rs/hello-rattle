@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Andrii Co.
+# SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+# Rattle's own .bazelrc has these; an outside module has to say them itself.
+build --incompatible_strict_action_env
+build --sandbox_default_allow_network=false
+build --keep_going
+test --test_output=errors
+
+# Take the proof results of Rattle's logic and standard library from this release (build/checked in the
+# toolchain), instead of checking them again: they are keyed by the compiler's hash and every input, so a
+# result is taken only for exactly what was proved. To check them yourself: --define checked=off.
+build --define checked=take
+
+# Segments come from segments.rs's registry; everything else from the Bazel Central Registry.
+common --registry=https://segments.rs/bazel/ --registry=https://bcr.bazel.build/
+
+try-import %workspace%/user.bazelrc
